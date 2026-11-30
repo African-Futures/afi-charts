@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Electricity access in Africa in 2050 under two scenarios</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+/* ============================================================
+   AFI chart — bar / column template
+   Design tokens are the agreed AFI system. Do not hand-edit
+   colours here; change them in one place and rebuild.
+
+   Same shell as the line template: same tokens, same footer,
+   same table view, same PNG export, same height contract.
+   ============================================================ */
+:root{
+  --ink:      #172859;   /* titles, primary text            */
+  --label:    #58585a;   /* axis labels, ticks, legend      */
+  --muted:    #7d8899;   /* source line, footnotes          */
+  --grid:     #d1d2d4;   /* gridlines                       */
+  --panel:    #eff0f1;   /* forecast band, table stripes    */
+  --surface:  #ffffff;   /* chart canvas                    */
+  --display: "Open Sans",system-ui,-apple-system,sans-serif;   /* matches futures.issafrica.org */
+  --body:    "Open Sans",system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0; padding:0; background:var(--surface)}
+body{
+  font-family:var(--body); color:var(--ink);
+  font-variant-numeric:tabular-nums;   /* every figure aligns, everywhere */
+  -webkit-font-smoothing:antialiased;
+}
+.afi{max-width:none; margin:0; padding:16px 0 12px}   /* fills the iframe so chart text
+                                                          aligns with the article body */
+
+.afi-title{font-family:var(--display); font-size:22px; font-weight:400;
+  line-height:1.25; margin:0 0 5px; text-wrap:pretty}   /* a long title fills its first line, no orphan */
+.afi-subtitle{font-size:14px; line-height:1.45; color:var(--label); margin:0 0 14px; max-width:64ch}
+
+svg{display:block; width:100%; height:auto; overflow:visible}
+.axis text{font-size:12px; fill:var(--label)}
+.axis .domain{display:none}          /* no axis lines — house rule */
+.axis line{stroke:var(--grid)}
+.grid line{stroke:var(--grid); shape-rendering:crispEdges}
+.ytitle{font-size:12px; fill:var(--label)}
+.zeroline{stroke:var(--label); stroke-width:1; shape-rendering:crispEdges}
+.bar{shape-rendering:crispEdges}
+.bar.dim{opacity:.28}                /* non-highlighted bars, when highlight is in use */
+.vlabel{font-size:12px; font-weight:500}
+.vlabel.inside{fill:var(--surface)}
+.seglabel{font-size:11.5px; font-weight:500}   /* fill set per segment, from its luminance */
+.totlabel{font-size:12px; font-weight:600; fill:var(--ink)}
+.fcband{fill:var(--panel)}
+.fcline{stroke:var(--grid); stroke-dasharray:3 3}
+.fclabel{font-size:11px; fill:var(--muted)}
+/* band marking a threshold region on the value axis */
+.vband{fill:var(--panel)}
+.vbandline{stroke:var(--grid); stroke-width:1; stroke-dasharray:4 3}
+.vbandlabel{font-size:11px; fill:var(--muted)}
+.vbandtick{font-size:12px; fill:var(--muted)}
+/* reference line (an average, a target) — dashed, house rule */
+.refline{stroke:var(--label); stroke-width:1.5; stroke-dasharray:6 4}
+.reflabel{font-size:11px; fill:var(--label)}
+/* overlaid line on a second axis */
+.overlay{fill:none; stroke-width:2; stroke-linejoin:round; stroke-linecap:round}
+.overlaydot{stroke:var(--surface); stroke-width:1.5}
+.legend text{font-size:11.5px; fill:var(--label)}
+.hoverband{fill:var(--ink); opacity:.05}
+
+.afi-foot{display:flex; align-items:flex-start; gap:14px; margin-top:12px;
+  padding-top:10px; border-top:1px solid var(--panel)}
+.afi-source{font-size:11.5px; color:var(--muted); line-height:1.45; flex:1}
+.afi-source a{color:var(--muted)}
+.afi-toggle{font-family:var(--body); font-size:11.5px; color:var(--label);
+  background:none; border:1px solid var(--grid); border-radius:4px;
+  padding:4px 10px; cursor:pointer; white-space:nowrap}
+.afi-toggle:hover{border-color:var(--label); color:var(--ink)}
+.afi-toggle:focus-visible{outline:2px solid #004ea2; outline-offset:2px}
+.afi-actions{display:flex; gap:8px; flex-shrink:0}
+
+/* hover */
+.tip{position:absolute; pointer-events:none; background:var(--surface);
+  border:1px solid var(--grid); border-radius:5px; padding:9px 11px;
+  box-shadow:0 2px 10px rgba(23,40,89,.13); font-size:12.5px; min-width:150px}
+.tip h4{font-family:var(--display); margin:0 0 6px; font-size:13px; font-weight:600}
+.tip table{border-collapse:collapse; width:100%}
+.tip td{padding:1.5px 0}
+.tip td.v{text-align:right; padding-left:14px; font-variant-numeric:tabular-nums}
+.tip tr.tot td{border-top:1px solid var(--grid); padding-top:4px; font-weight:600}
+.tip .sw{display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:6px}
+.wrap{position:relative}
+
+/* table view */
+.afi-table{overflow:auto}   /* max-height set from the SVG height in JS */
+.afi-table table{border-collapse:collapse; font-size:12.5px; width:100%}
+.afi-table th,.afi-table td{padding:5px 10px; text-align:right; white-space:nowrap}
+.afi-table th{position:sticky; top:0; background:var(--surface); color:var(--label);
+  font-weight:500; border-bottom:1px solid var(--grid); text-align:right}
+.afi-table th:first-child,.afi-table td:first-child{text-align:left}
+.afi-table tbody tr:nth-child(even){background:var(--panel)}
+[hidden]{display:none !important}
+.sr-only{position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+  overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0}
+
+@media (max-width:560px){
+  .afi{padding:14px 14px 12px}
+  .afi-title{font-size:19px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.afi-controls{display:flex; gap:6px; margin:0 0 12px}
+.afi-tab,.afi-play{font-family:var(--body); font-size:13px; padding:5px 14px; border:1px solid var(--grid);
+  border-radius:4px; background:var(--surface); color:var(--label); cursor:pointer}
+.afi-tab[aria-pressed="true"],.afi-play{background:var(--ink); border-color:var(--ink); color:var(--surface)}
+.afi-tab:focus-visible,.afi-play:focus-visible,.pick:focus-visible{outline:2px solid #004ea2; outline-offset:2px}
+.person{transition:fill .35s}
+.num{font-size:28px; font-weight:600; fill:var(--ink)}
+.key{font-size:13px; fill:var(--label)}
+.readout{font-size:14px; fill:var(--ink)}
+.val{font-size:12px; fill:var(--ink)}
+.yr{font-size:12px; fill:var(--label)}
+.pick{cursor:pointer}
+</style>
+</head>
+<body>
+<div class="afi">
+  <h1 class="afi-title" id="title"></h1>
+  <p class="afi-subtitle" id="subtitle"></p>
+  <div class="afi-controls" id="controls"></div>
+  <div class="wrap"><svg id="chart"></svg></div>
+  <div class="afi-table" id="tableview" hidden></div>
+  <div class="afi-foot">
+    <div class="afi-source" id="source"></div>
+    <div class="afi-actions">
+      <button class="afi-toggle" id="download" type="button">Download PNG</button>
+      <button class="afi-toggle" id="toggle" type="button" aria-expanded="false">Show data</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const CONFIG = {
+  "title": "Electricity access in Africa in 2050 under two scenarios",
+  "subtitle": "People with electricity out of every 100 {who}. Forecast, rounded to whole people.",
+  "source": "International Futures version 8.50, Current Path and Large Infrastructure and Leapfrogging scenarios",
+  "sourceUrl": "https://korbel.du.edu/pardee/",
+  "height": 390,
+  "start": "rural",
+  "colors": [
+    "#172859",
+    "#e67500",
+    "#d1d2d4"
+  ]
+};
+
+const DATA = {"groups": [{"key": "all", "tab": "All people", "who": "Africans", "cp": 79.12, "sc": 89.47}, {"key": "rural", "tab": "Rural", "who": "rural residents", "cp": 63.48, "sc": 80.15}, {"key": "urban", "tab": "Urban", "who": "urban residents", "cp": 92.39, "sc": 97.31}]};
+
+/* ==== shared shell ==== */
+const SURFACE = "#ffffff", PANEL = "#eff0f1";
+const el = id => document.getElementById(id);
+const btn = el("toggle"), tv = el("tableview"), plot = document.querySelector(".wrap"), svg = d3.select("#chart");
+el("title").textContent = CONFIG.title;
+el("source").innerHTML = `Source: <a href="${CONFIG.sourceUrl}" target="_blank" rel="noopener">${CONFIG.source}</a>`;
+let W = 0;
+function size(){
+  W = Math.floor(plot.clientWidth || document.querySelector(".afi").clientWidth);
+  svg.attr("viewBox", `0 0 ${W} ${CONFIG.height}`).attr("width", W).attr("height", CONFIG.height);
+}
+function wrapText(sel, text, maxW){          /* SVG text in tspans, 17px line height */
+  sel.text(null);
+  let line = [], x = sel.attr("x"), span = sel.append("tspan").attr("x", x);
+  for (const w of text.split(" ")) {
+    line.push(w); span.text(line.join(" "));
+    if (line.length > 1 && span.node().getComputedTextLength() > maxW) {
+      line.pop(); span.text(line.join(" ")); line = [w];
+      span = sel.append("tspan").attr("x", x).attr("dy", 17).text(w);
+    }
+  }
+}
+
+let group = CONFIG.start;
+const G = () => DATA.groups.find(g => g.key === group);
+d3.select("#controls").attr("role","group").attr("aria-label","Population group").selectAll("button").data(DATA.groups).join("button")
+  .attr("type","button").attr("class","afi-tab").text(d => d.tab).on("click", (e,d) => { group = d.key; if (!tv.hidden) btn.click(); render(); });
+function render(){
+  size();
+  const g = G(), a = Math.round(g.cp), b = Math.round(g.sc), narrow = W < 560;
+  el("subtitle").textContent = CONFIG.subtitle.replace("{who}", g.who);
+  d3.selectAll(".afi-tab").attr("aria-pressed", d => d.key === group);
+  svg.attr("role","img").attr("aria-label", `Out of every 100 ${g.who} in 2050: ${a} have electricity on the Current Path, ${b-a} more in the scenario, ${100-b} are still without.`);
+  /* key: number plus wording, across the top, stacked when narrow */
+  const keys = [[a, "have electricity on the Current Path"],
+                ["+" + (b-a), "more in the Large Infrastructure and Leapfrogging scenario"],
+                [100-b, "still without in that scenario"]];
+  const k = svg.selectAll("g.k").data(keys).join(en => { const n = en.append("g").attr("class","k");
+    n.append("rect").attr("width",12).attr("height",12); n.append("text").attr("class","num"); n.append("text").attr("class","key"); return n; });
+  const kw = narrow ? W : W/3, kh = narrow ? 40 : 56;
+  k.attr("transform", (d,i) => `translate(${narrow ? 0 : i*kw},${narrow ? i*kh : 0})`);
+  k.select("rect").attr("y",15).attr("fill",(d,i) => CONFIG.colors[i]);
+  k.select(".num").attr("x",20).attr("y",31).text(d => d[0]);
+  k.select(".key").attr("x",78).attr("y",19).each(function(d){ wrapText(d3.select(this), d[1], kw - 92); });
+  /* 100 people: 20 across when there is room, 10 across when narrow */
+  const cols = narrow ? 10 : 20, rows = 100/cols, top = narrow ? 3*kh + 14 : 82;
+  const cw = W/cols, ch = (CONFIG.height - top)/rows;
+  const s = Math.min((cw - 5)/14, (ch - 4)/38);                /* a figure is 14 x 38 units */
+  const people = d3.range(100);
+  const p = svg.selectAll("g.p").data(people).join(en => { const n = en.append("g").attr("class","p");
+    n.append("circle").attr("class","person"); n.append("path").attr("class","person"); return n; });
+  p.each(function(i){
+    const cx = (i%cols)*cw + cw/2, y = top + Math.floor(i/cols)*ch;
+    const fill = CONFIG.colors[i < a ? 0 : i < b ? 1 : 2];
+    const n = d3.select(this);
+    n.select("circle").attr("cx",cx).attr("cy",y + 7*s).attr("r",6*s).style("fill",fill).style("transition-delay", i*3+"ms");
+    const w = 14*s, h = 23*s, r = 6*s, x = cx - w/2, t = y + 15*s;
+    n.select("path").attr("d", `M${x} ${t+r}Q${x} ${t} ${x+r} ${t}H${x+w-r}Q${x+w} ${t} ${x+w} ${t+r}V${t+h-r}Q${x+w} ${t+h} ${x+w-r} ${t+h}H${x+r}Q${x} ${t+h} ${x} ${t+h-r}Z`)
+      .style("fill",fill).style("transition-delay", i*3+"ms");
+  });
+}
+function buildTable(){
+  const f = v => v.toFixed(1);
+  tv.innerHTML = `<table><caption class="sr-only">${CONFIG.title}</caption><thead><tr><th>Group</th><th>Current Path, %</th><th>Scenario, %</th><th>Difference, pp</th><th>Without in scenario, %</th></tr></thead><tbody>` +
+    DATA.groups.map(g => `<tr><td>${g.tab}</td><td>${f(g.cp)}</td><td>${f(g.sc)}</td><td>${f(g.sc-g.cp)}</td><td>${f(100-g.sc)}</td></tr>`).join("") + "</tbody></table>";
+}
+
+btn.addEventListener("click", () => {
+  const show = tv.hidden;
+  tv.style.height = tv.style.maxHeight = CONFIG.height + "px";
+  tv.hidden = !show; plot.hidden = show;
+  if (!show) render();
+  btn.textContent = show ? "Show chart" : "Show data";
+  btn.setAttribute("aria-expanded", String(show));
+  reportHeight();
+});
+function wrapLines(ctx, text, maxW){
+  const words = String(text).split(/\s+/), lines = [];
+  let line = "";
+  for (const w of words) {
+    const t = line ? line + " " + w : w;
+    if (line && ctx.measureText(t).width > maxW) { lines.push(line); line = w; }
+    else line = t;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function paintSvgNode(ctx, el){
+  const cs = getComputedStyle(el);
+  if (cs.display === "none" || cs.visibility === "hidden") return;
+  ctx.save();
+  const op = parseFloat(cs.opacity);
+  if (!isNaN(op) && op < 1) ctx.globalAlpha *= op;
+
+  /* translate then rotate, in the order SVG applies them */
+  const tf = el.getAttribute && el.getAttribute("transform");
+  if (tf) {
+    const mt = /translate\(\s*([-\d.]+)(?:[\s,]+([-\d.]+))?/.exec(tf);
+    if (mt) ctx.translate(+mt[1], +(mt[2] || 0));
+    const mr = /rotate\(\s*([-\d.]+)(?:[\s,]+([-\d.]+)[\s,]+([-\d.]+))?\s*\)/.exec(tf);
+    if (mr) {
+      const a = +mr[1] * Math.PI / 180;
+      if (mr[2] != null) { ctx.translate(+mr[2], +mr[3]); ctx.rotate(a); ctx.translate(-mr[2], -mr[3]); }
+      else ctx.rotate(a);
+    }
+  }
+
+  const tag = (el.tagName || "").toLowerCase();
+  const num = (a, d = 0) => { const v = el.getAttribute(a); return v == null ? d : parseFloat(v); };
+  const dash = (cs.strokeDasharray && cs.strokeDasharray !== "none")
+      ? cs.strokeDasharray.split(/[ ,]+/).map(parseFloat).filter(n => !isNaN(n)) : [];
+  const sw = parseFloat(cs.strokeWidth) || 1;
+  const hasStroke = cs.stroke && cs.stroke !== "none";
+  const hasFill = cs.fill && cs.fill !== "none" && cs.fill !== "rgba(0, 0, 0, 0)";
+
+  if (tag === "rect") {
+    if (hasFill) { ctx.fillStyle = cs.fill; ctx.fillRect(num("x"), num("y"), num("width"), num("height")); }
+  } else if (tag === "line") {
+    if (hasStroke) {
+      ctx.strokeStyle = cs.stroke; ctx.lineWidth = sw; ctx.setLineDash(dash);
+      ctx.beginPath(); ctx.moveTo(num("x1"), num("y1")); ctx.lineTo(num("x2"), num("y2")); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  } else if (tag === "path") {
+    const d = el.getAttribute("d");
+    if (d) {
+      const path = new Path2D(d);
+      if (hasFill) { ctx.fillStyle = cs.fill; ctx.fill(path); }
+      if (hasStroke) {
+        ctx.strokeStyle = cs.stroke; ctx.lineWidth = sw; ctx.setLineDash(dash);
+        ctx.lineJoin = cs.strokeLinejoin || "round"; ctx.lineCap = cs.strokeLinecap || "butt";
+        ctx.stroke(path);
+        ctx.setLineDash([]);
+      }
+    }
+  } else if (tag === "circle") {
+    ctx.beginPath(); ctx.arc(num("cx"), num("cy"), num("r"), 0, Math.PI * 2);
+    if (hasFill) { ctx.fillStyle = cs.fill; ctx.fill(); }
+    if (hasStroke) { ctx.strokeStyle = cs.stroke; ctx.lineWidth = sw; ctx.stroke(); }
+  } else if (tag === "text") {
+    const fs = parseFloat(cs.fontSize) || 12;
+    ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${fs}px ${cs.fontFamily}`;
+    ctx.fillStyle = cs.fill;
+    ctx.textAlign = ({ start: "left", middle: "center", end: "right" })[cs.textAnchor] || "left";
+    const dyAttr = el.getAttribute("dy");
+    const dy = dyAttr ? (/em$/.test(dyAttr) ? parseFloat(dyAttr) * fs : parseFloat(dyAttr)) : 0;
+    const dxAttr = el.getAttribute("dx");
+    const dx = dxAttr ? (/em$/.test(dxAttr) ? parseFloat(dxAttr) * fs : parseFloat(dxAttr)) : 0;
+    /* Wrapped category labels are tspans, each carrying its own dy. Drawing
+       el.textContent would run every line together on one baseline. */
+    const spans = el.querySelectorAll(":scope > tspan");
+    if (spans.length){
+      let ty = num("y") + dy;
+      spans.forEach(ts => {
+        const tdy = ts.getAttribute("dy");
+        if (tdy) ty += /em$/.test(tdy) ? parseFloat(tdy) * fs : parseFloat(tdy);
+        const tx = ts.getAttribute("x") != null ? parseFloat(ts.getAttribute("x")) : num("x");
+        ctx.fillText(ts.textContent, tx + dx, ty);
+      });
+    } else {
+      /* a <title> child is a tooltip, not drawn text */
+      ctx.fillText(Array.from(el.childNodes).filter(n => n.nodeType === 3).map(n => n.nodeValue).join(""),
+                   num("x") + dx, num("y") + dy);
+    }
+    ctx.textAlign = "left";
+  }
+
+  for (const child of el.children){
+    const t = (child.tagName||"").toLowerCase();
+    if (t !== "title" && t !== "tspan") paintSvgNode(ctx, child);   /* both handled above */
+  }
+  ctx.restore();
+}
+
+async function exportPNG(){
+  /* the table view hides the chart — switch back before drawing */
+  if (plot.hasAttribute("hidden")) btn.click();
+  await document.fonts.ready;
+
+  const SCALE = 2, PAD = 16;
+  const svgEl = document.querySelector("svg");
+  const vb = svgEl.viewBox.baseVal;
+  const CW = vb.width || svgEl.clientWidth, SH = vb.height || svgEl.clientHeight;
+
+  const titleEl = document.querySelector(".afi-title"),
+        subEl   = document.querySelector(".afi-subtitle"),
+        srcEl   = document.querySelector(".afi-source");
+  const tcs = getComputedStyle(titleEl), scs = getComputedStyle(subEl), rcs = getComputedStyle(srcEl);
+  const tf = parseFloat(tcs.fontSize), sf = parseFloat(scs.fontSize), rf = parseFloat(rcs.fontSize);
+  const tLh = tf * 1.25, sLh = sf * 1.45, rLh = rf * 1.45;
+
+  const probe = document.createElement("canvas").getContext("2d");
+  probe.font = `${tcs.fontWeight} ${tf}px ${tcs.fontFamily}`;
+  const tLines = wrapLines(probe, titleEl.textContent, CW);
+  probe.font = `${scs.fontWeight} ${sf}px ${scs.fontFamily}`;
+  const subMax = Math.min(CW, 64 * probe.measureText("0").width);
+  const sLines = subEl.textContent.trim() ? wrapLines(probe, subEl.textContent, subMax) : [];
+  probe.font = `${rcs.fontWeight} ${rf}px ${rcs.fontFamily}`;
+  const rLines = wrapLines(probe, srcEl.textContent, CW);
+
+  const titleH = tLines.length * tLh, subH = sLines.length * sLh, srcH = rLines.length * rLh;
+  const totalH = PAD + titleH + 5 + subH + 14 + SH + 14 + srcH + PAD;
+
+  const c = document.createElement("canvas");
+  c.width = Math.round(CW * SCALE); c.height = Math.round(totalH * SCALE);
+  const ctx = c.getContext("2d");
+  ctx.scale(SCALE, SCALE);
+  ctx.fillStyle = SURFACE; ctx.fillRect(0, 0, CW, totalH);
+  ctx.textBaseline = "alphabetic";
+
+  let y = PAD;
+  ctx.font = `${tcs.fontWeight} ${tf}px ${tcs.fontFamily}`; ctx.fillStyle = tcs.color;
+  tLines.forEach(l => { y += tLh; ctx.fillText(l, 0, y - tLh * 0.25); });
+  y += 5;
+  ctx.font = `${scs.fontWeight} ${sf}px ${scs.fontFamily}`; ctx.fillStyle = scs.color;
+  sLines.forEach(l => { y += sLh; ctx.fillText(l, 0, y - sLh * 0.28); });
+  y += 14;
+
+  ctx.save(); ctx.translate(0, y); paintSvgNode(ctx, svgEl); ctx.restore();
+  y += SH + 14;
+
+  ctx.strokeStyle = PANEL; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, y - 8); ctx.lineTo(CW, y - 8); ctx.stroke();
+  ctx.font = `${rcs.fontWeight} ${rf}px ${rcs.fontFamily}`; ctx.fillStyle = rcs.color;
+  rLines.forEach(l => { y += rLh; ctx.fillText(l, 0, y - rLh * 0.3); });
+
+  const slug = (CONFIG.title || "afi-chart").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+  await new Promise(res => c.toBlob(blob => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = slug + ".png";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    res();
+  }, "image/png"));
+  return { width: c.width, height: c.height };
+}
+
+
+el("download").addEventListener("click", () => { render(); exportPNG(); });
+/* ---- tell the parent page how tall we are (works if the CMS ever adds a resizer) ---- */
+function reportHeight(){
+  const h = document.querySelector(".afi").getBoundingClientRect().height + 8;
+  if (window.parent !== window) window.parent.postMessage({afiChartHeight: Math.ceil(h)}, "*");
+}
+
+/* The toggle is sized to its longer label. Otherwise "Show chart" is wider
+   than "Show data", the source line beside it wraps once more at narrow
+   widths, and the figure grows by a line inside the fixed iframe. */
+function pinToggleWidth(){
+  const t = document.getElementById("toggle"), label = t.textContent;
+  t.style.minWidth = "";
+  t.textContent = "Show chart"; const a = t.offsetWidth;
+  t.textContent = "Show data";  const b = t.offsetWidth;
+  t.textContent = label; t.style.minWidth = Math.ceil(Math.max(a, b)) + "px";
+}
+
+pinToggleWidth(); buildTable(); render();
+document.fonts.ready.then(() => { pinToggleWidth(); render(); });
+let lastW = W;
+new ResizeObserver(e => {
+  const w = Math.round(e[0].contentRect.width);
+  if (w && w !== lastW) { lastW = w; if (!plot.hidden) render(); }
+}).observe(document.querySelector(".afi"));
+</script>
+</body>
+</html>
