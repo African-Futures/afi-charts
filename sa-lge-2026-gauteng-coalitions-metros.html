@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>In Gauteng’s three metros, a DA–ANC pact had the numbers to govern</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+/* ============================================================
+   AFI chart — stacked-column panels template
+   Design tokens are the agreed AFI system. Do not hand-edit
+   colours here; change them in one place and rebuild.
+
+   Same shell as the line template: same tokens, same footer,
+   same table view, same PNG export, same height contract.
+   ============================================================ */
+:root{
+  --ink:      #172859;   /* titles, primary text            */
+  --label:    #58585a;   /* axis labels, ticks, legend      */
+  --muted:    #7d8899;   /* source line, footnotes          */
+  --grid:     #d1d2d4;   /* gridlines                       */
+  --panel:    #eff0f1;   /* forecast band, table stripes    */
+  --surface:  #ffffff;   /* chart canvas                    */
+  --display: "Open Sans",system-ui,-apple-system,sans-serif;   /* matches futures.issafrica.org */
+  --body:    "Open Sans",system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0; padding:0; background:var(--surface)}
+body{
+  font-family:var(--body); color:var(--ink);
+  font-variant-numeric:tabular-nums;   /* every figure aligns, everywhere */
+  -webkit-font-smoothing:antialiased;
+}
+.afi{max-width:none; margin:0; padding:16px 0 12px}   /* fills the iframe so chart text
+                                                          aligns with the article body */
+
+.afi-title{font-family:var(--display); font-size:22px; font-weight:400;
+  line-height:1.25; margin:0 0 5px; text-wrap:pretty}   /* a long title fills its first line, no orphan */
+.afi-subtitle{font-size:14px; line-height:1.45; color:var(--label); margin:0 0 14px; max-width:64ch}
+
+svg{display:block; width:100%; height:auto; overflow:visible}
+.axis text{font-size:12px; fill:var(--label)}
+.axis .domain{display:none}          /* no axis lines — house rule */
+.axis line{stroke:var(--grid)}
+.grid line{stroke:var(--grid); shape-rendering:crispEdges}
+.ytitle{font-size:12px; fill:var(--label)}
+.zeroline{stroke:var(--label); stroke-width:1; shape-rendering:crispEdges}
+.bar{shape-rendering:crispEdges}
+.bar.dim{opacity:.28}                /* non-highlighted bars, when highlight is in use */
+.vlabel{font-size:12px; font-weight:500}
+.vlabel.inside{fill:var(--surface)}
+.seglabel{font-size:11.5px; font-weight:500}   /* fill set per segment, from its luminance */
+.totlabel{font-size:12px; font-weight:600; fill:var(--ink)}
+.fcband{fill:var(--panel)}
+.fcline{stroke:var(--grid); stroke-dasharray:3 3}
+.fclabel{font-size:11px; fill:var(--muted)}
+/* band marking a threshold region on the value axis */
+.vband{fill:var(--panel)}
+.vbandline{stroke:var(--grid); stroke-width:1; stroke-dasharray:4 3}
+.vbandlabel{font-size:11px; fill:var(--muted)}
+.vbandtick{font-size:12px; fill:var(--muted)}
+/* reference line (an average, a target) — dashed, house rule */
+.refline{stroke:var(--label); stroke-width:1.5; stroke-dasharray:6 4}
+.reflabel{font-size:11px; fill:var(--label)}
+/* overlaid line on a second axis */
+.overlay{fill:none; stroke-width:2; stroke-linejoin:round; stroke-linecap:round}
+.overlaydot{stroke:var(--surface); stroke-width:1.5}
+.phead{font-size:13px; font-weight:500; fill:var(--ink)}
+.psub{font-size:11.5px; fill:var(--label)}
+.catlabel{font-size:12px; fill:var(--label)}
+/* phones: source line full width, buttons on their own row, so the source
+   does not wrap into a tall narrow column beside them */
+@media (max-width:560px){ .afi .afi-foot{flex-wrap:wrap} .afi-foot .afi-source{flex:1 1 100%} }
+.legend text{font-size:11.5px; fill:var(--label)}
+.hoverband{fill:var(--ink); opacity:.05}
+
+.afi-foot{display:flex; align-items:flex-start; gap:14px; margin-top:12px;
+  padding-top:10px; border-top:1px solid var(--panel)}
+.afi-source{font-size:11.5px; color:var(--muted); line-height:1.45; flex:1}
+.afi-source a{color:var(--muted)}
+.afi-toggle{font-family:var(--body); font-size:11.5px; color:var(--label);
+  background:none; border:1px solid var(--grid); border-radius:4px;
+  padding:4px 10px; cursor:pointer; white-space:nowrap}
+.afi-toggle:hover{border-color:var(--label); color:var(--ink)}
+.afi-toggle:focus-visible{outline:2px solid #004ea2; outline-offset:2px}
+.afi-actions{display:flex; gap:8px; flex-shrink:0}
+
+/* hover */
+.tip{position:absolute; pointer-events:none; background:var(--surface);
+  border:1px solid var(--grid); border-radius:5px; padding:9px 11px;
+  box-shadow:0 2px 10px rgba(23,40,89,.13); font-size:12.5px; min-width:150px}
+.tip h4{font-family:var(--display); margin:0 0 6px; font-size:13px; font-weight:600}
+.tip table{border-collapse:collapse; width:100%}
+.tip td{padding:1.5px 0}
+.tip td.v{text-align:right; padding-left:14px; font-variant-numeric:tabular-nums}
+.tip tr.tot td{border-top:1px solid var(--grid); padding-top:4px; font-weight:600}
+.tip .sw{display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:6px}
+.wrap{position:relative}
+
+/* table view */
+.afi-table{overflow:auto}   /* max-height set from the SVG height in JS */
+.afi-table table{border-collapse:collapse; font-size:12.5px; width:100%}
+.afi-table th,.afi-table td{padding:5px 10px; text-align:right; white-space:nowrap}
+.afi-table th{position:sticky; top:0; background:var(--surface); color:var(--label);
+  font-weight:500; border-bottom:1px solid var(--grid); text-align:right}
+.afi-table th:first-child,.afi-table td:first-child{text-align:left}
+.afi-table tbody tr:nth-child(even){background:var(--panel)}
+[hidden]{display:none !important}
+.sr-only{position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+  overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0}
+
+@media (max-width:560px){
+  .afi{padding:14px 14px 12px}
+  .afi-title{font-size:19px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="afi">
+  <h1 class="afi-title" id="title"></h1>
+  <p class="afi-subtitle" id="subtitle"></p>
+  <div class="wrap">
+    <svg id="chart" role="img" aria-labelledby="title"></svg>
+    <div class="tip" id="tip" hidden></div>
+  </div>
+  <div class="afi-table" id="tableview" hidden></div>
+  <div class="afi-foot">
+    <div class="afi-source" id="source"></div>
+    <div class="afi-actions">
+      <button class="afi-toggle" id="download" type="button">Download PNG</button>
+      <button class="afi-toggle" id="toggle" type="button" aria-expanded="false">Show data</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   AFI chart — stacked-column panels (small multiples)
+   One panel per entity (a council, a country), the same set of
+   stacked columns in each (coalitions, scenarios), a shared value
+   axis, and an optional threshold line per panel (a majority, a
+   target). First built for the Gauteng coalitions chart, 2026-12-02.
+   Shell (tokens, footer, table view, PNG export) is the bar template's.
+
+   CONFIG — the only block that changes per chart.
+   ============================================================ */
+const CONFIG = {
+  title:    "In Gauteng’s three metros, a DA–ANC pact had the numbers to govern",
+  subtitle: "Council seats held by two possible coalitions after the November 2026 local elections. Each council has its own majority line.",
+  source:   "Electoral Commission of South Africa, 2026 Local Government Elections, Seat Calculation Detail reports",
+  sourceUrl: "https://results.elections.org.za/home/Downloads/ME-Results/",
+  vTitle:   "Council seats",       // short value-axis title, in its own row
+  panelTitle:  "Metro",            // table heading for panels
+  columnTitle: "Coalition",        // table heading for columns
+  totalLabel:  "Coalition seats",  // tooltip/table: the column total
+  thresholdLabel: "Needed for majority",   // tooltip/table and legend for the dashed line; null = no line
+  marginLabel: "Seats to spare",   // tooltip/table: total minus threshold
+  showSize:    true,               // tooltip/table: "x of <size>" where panels carry a size
+  vMax:     170,                   // value-axis ceiling; leave room for the total labels
+  ticks:    [0, 50, 100, 150],
+  plotH:    230,                   // plot height in px, constant at every width
+  subLines: c => [`${c.size} seats`, `Majority: ${c.threshold}`],   // up to two short lines under each panel name
+};
+
+const DATA = /*__DATA__*/ {"series": ["ANC", "DA", "ActionSA", "EFF", "MK"], "columns": [{"label": "DA + ANC", "members": ["ANC", "DA"]}, {"label": "Four parties", "members": ["ANC", "ActionSA", "EFF", "MK"]}], "panels": [{"name": "Johannesburg", "size": 270, "threshold": 136, "values": {"DA": 91, "ANC": 64, "ActionSA": 42, "EFF": 17, "MK": 15}}, {"name": "Tshwane", "size": 214, "threshold": 108, "values": {"DA": 74, "ANC": 44, "ActionSA": 48, "EFF": 13, "MK": 4}}, {"name": "Ekurhuleni", "size": 224, "threshold": 113, "values": {"DA": 66, "ANC": 59, "ActionSA": 40, "EFF": 14, "MK": 15}}]};
+
+/* ============================================================
+   AFI design system
+   ============================================================ */
+const RAMP = ["#172859","#e67500","#004ea2","#389d63","#892e88","#e79f2b","#9e234f","#5791cd"];
+const INK="#172859", LABEL="#58585a", MUTED="#7d8899", GRID="#d1d2d4", PANEL="#eff0f1", SURFACE="#ffffff";
+/* Series take ramp slots in DATA.series order. The three-colour cap for small
+   multiples is relaxed here because every column is a labelled stack. */
+const COLOR = Object.fromEntries(DATA.series.map((p,i) => [p, RAMP[i]]));
+if (DATA.series.length > RAMP.length) console.warn(`${DATA.series.length} series exceeds the ${RAMP.length}-slot ramp.`);
+
+/* every column, with its segments in stack order (bottom first) */
+function buildColumns(){
+  const cols = [];
+  DATA.panels.forEach((c, ci) => {
+    DATA.columns.forEach((k, ki) => {
+      let acc = 0;
+      const segs = k.members.filter(p => c.values[p] != null)
+        .map(p => { const s = {p, v: c.values[p], lo: acc, hi: acc + c.values[p]}; acc += c.values[p]; return s; });
+      cols.push({c, ci, k, ki, segs, total: acc, need: c.threshold ?? null});
+    });
+  });
+  return cols;
+}
+const COLS = buildColumns();
+
+document.getElementById("title").textContent = CONFIG.title;
+document.getElementById("subtitle").textContent = CONFIG.subtitle;
+document.getElementById("source").innerHTML = "Source: " + (CONFIG.sourceUrl
+  ? `<a href="${CONFIG.sourceUrl}" target="_blank" rel="noopener">${CONFIG.source}</a>` : CONFIG.source);
+
+const svg = d3.select("#chart");
+const tip = d3.select("#tip");
+let W = 0;
+
+function probeCtx(){ return probeCtx._c || (probeCtx._c = document.createElement("canvas").getContext("2d")); }
+function textW(str, font){ const c = probeCtx(); c.font = font; return c.measureText(String(str)).width; }
+function ellipsis(str, font, maxW){
+  if (textW(str, font) <= maxW) return String(str);
+  let s = String(str);
+  while (s.length > 1 && textW(s + "…", font) > maxW) s = s.slice(0, -1);
+  return s + "…";
+}
+function wrapLabel(str, maxW, font, maxLines){
+  const words = String(str).split(/\s+/), lines = [];
+  let line = "";
+  for (const w of words){ const t = line ? line + " " + w : w;
+    if (line && textW(t, font) > maxW) { lines.push(line); line = w; } else line = t; }
+  if (line) lines.push(line);
+  if (lines.length > maxLines){
+    const head = lines.slice(0, maxLines - 1).map(l => ellipsis(l, font, maxW));
+    head.push(ellipsis(lines.slice(maxLines - 1).join(" "), font, maxW)); return head;
+  }
+  return lines.map(l => ellipsis(l, font, maxW));
+}
+function readableOn(hex){
+  const n = parseInt(hex.slice(1), 16);
+  const lin = c => { c /= 255; return c <= 0.04045 ? c/12.92 : Math.pow((c+0.055)/1.055, 2.4); };
+  const L = 0.2126*lin(n>>16 & 255) + 0.7152*lin(n>>8 & 255) + 0.0722*lin(n & 255);
+  return L > 0.45 ? INK : SURFACE;
+}
+
+function render(){
+  /* Content width, not clientWidth: below 560px .afi gains 14px side padding,
+     and sizing the viewBox to the padded width shrank the whole chart ~5%. */
+  { const node = document.querySelector(".afi"), cs = getComputedStyle(node);
+    W = (node.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) || 780; }
+  const bodyFont = getComputedStyle(document.body).fontFamily;
+  const tickFont = `400 12px ${bodyFont}`, segFont = `500 11.5px ${bodyFont}`,
+        headFont = `500 ${W < 360 ? 12 : 13}px ${bodyFont}`, subFont = `400 11.5px ${bodyFont}`;
+
+  /* legend: reserve the rows it needs at 340px so the SVG height never changes */
+  const items = DATA.series.map(p => ({name: p, color: COLOR[p], w: textW(p, tickFont) + 28}))
+    .concat(CONFIG.thresholdLabel ? [{name: CONFIG.thresholdLabel, line: true, w: textW(CONFIG.thresholdLabel, tickFont) + 34}] : []);
+  const rowsAt = width => { let r = 1, s = 0; items.forEach(it => { if (s && s + it.w > width) { r++; s = 0; } s += it.w; }); return r; };
+  const legendRowCount = Math.max(rowsAt(W), rowsAt(340));
+  const titleH = 20, legendH = legendRowCount * 18 + 10;
+
+  /* panel geometry */
+  const yAxisW = Math.ceil(Math.max(...CONFIG.ticks.map(t => textW(t, tickFont)))) + 8;
+  /* Below 360px (the smallest phones) the panels give up gap and a point of
+     type so "Johannesburg" and "Four parties" still fit without ellipsis. */
+  const tiny = W < 360;
+  const GAP = tiny ? 8 : W < 560 ? 12 : 24;
+  const nP = DATA.panels.length;
+  const pw = (W - yAxisW - GAP * (nP - 1)) / nP;
+  const HEAD_H = 58, CAT_LH = 14, catLines = 2, BOT = 8 + catLines * CAT_LH;
+  const top = titleH + legendH;
+  const H = top + HEAD_H + CONFIG.plotH + BOT;
+  const y = d3.scaleLinear().domain([0, CONFIG.vMax]).range([CONFIG.plotH, 0]);
+  const colW = Math.min(56, pw * 0.3);
+  const colX = (ki) => pw * (ki === 0 ? 0.27 : 0.73) - colW / 2;
+
+  svg.attr("viewBox", `0 0 ${W} ${H}`).attr("height", H).selectAll("*").remove();
+
+  svg.append("text").attr("class","ytitle").attr("x",0).attr("y",13).text(CONFIG.vTitle);
+
+  const lg = svg.append("g").attr("class","legend").attr("transform",`translate(0,${titleH + 10})`);
+  let lx = 0, lr = 0;
+  items.forEach(it => {
+    if (lx && lx + it.w > W) { lr++; lx = 0; }
+    const gr = lg.append("g").attr("transform",`translate(${lx},${lr*18})`);
+    if (it.line) gr.append("line").attr("class","refline").attr("x1",0).attr("x2",18).attr("y1",0).attr("y2",0);
+    else gr.append("rect").attr("x",0).attr("y",-5).attr("width",11).attr("height",10).attr("rx",2).attr("fill",it.color);
+    gr.append("text").attr("x", it.line ? 24 : 18).attr("dy","0.32em").text(it.name);
+    lx += it.w;
+  });
+
+  /* shared value axis, drawn once at the left */
+  const axisG = svg.append("g").attr("class","axis").attr("transform",`translate(0,${top + HEAD_H})`);
+  CONFIG.ticks.forEach(t => axisG.append("text").attr("x", yAxisW - 8).attr("y", y(t)).attr("dy","0.32em")
+    .attr("text-anchor","end").text(t));
+
+  DATA.panels.forEach((c, ci) => {
+    const ox = yAxisW + ci * (pw + GAP);
+    const pg = svg.append("g").attr("transform",`translate(${ox},${top})`);
+    pg.append("text").attr("class","phead").attr("x",0).attr("y",14).style("font-size", tiny ? "12px" : null).text(ellipsis(c.name, headFont, pw));
+    const need = c.threshold ?? null;
+    /* two short lines rather than one long one, so nothing is ellipsised at 360px */
+    (CONFIG.subLines ? CONFIG.subLines(c) : []).slice(0,2).forEach((ln, i) =>
+      pg.append("text").attr("class","psub").attr("x",0).attr("y",31 + i*15).text(ellipsis(ln, subFont, pw)));
+
+    const g = pg.append("g").attr("transform",`translate(0,${HEAD_H})`);
+    g.append("g").attr("class","grid").selectAll("line").data(CONFIG.ticks).join("line")
+      .attr("x1",0).attr("x2",pw).attr("y1",d=>y(d)).attr("y2",d=>y(d));
+
+    COLS.filter(col => col.ci === ci).forEach(col => {
+      const x = colX(col.ki);
+      const yNeed = col.need == null ? -1e9 : y(col.need);
+      col.segs.forEach(s => {
+        const y0 = y(s.lo), y1 = y(s.hi);
+        g.append("rect").attr("class","bar").attr("fill", COLOR[s.p])
+          .attr("x", x).attr("width", colW).attr("y", y1).attr("height", Math.max(0, y0 - y1 - 1.5));
+        /* seat count inside the segment, only where it fits both ways */
+        /* where the majority line crosses a segment, the label goes in the
+           larger part of the segment either side of it, or is dropped */
+        let a = y1, b = y0 - 1.5;
+        if (yNeed > a && yNeed < b) { if (yNeed - a > b - yNeed) b = yNeed - 2; else a = yNeed + 2; }
+        const hgt = b - a, lbl = String(s.v);
+        if (hgt >= 15 && textW(lbl, segFont) + 6 <= colW)
+          g.append("text").attr("class","seglabel").attr("x", x + colW/2).attr("y", (a + b)/2)
+            .attr("dy","0.32em").attr("text-anchor","middle").style("fill", readableOn(COLOR[s.p])).text(lbl);
+      });
+      g.append("text").attr("class","totlabel").attr("x", x + colW/2).attr("y", y(col.total) - 6)
+        .attr("text-anchor","middle").text(col.total);
+      const catFont = tiny ? `400 11px ${bodyFont}` : tickFont;
+      const lines = wrapLabel(col.k.label, pw/2 - 2, catFont, catLines);
+      const t = g.append("text").attr("class","catlabel").attr("x", x + colW/2).attr("y", CONFIG.plotH + 18)
+        .attr("text-anchor","middle").style("font-size", tiny ? "11px" : null);
+      lines.forEach((ln, i) => t.append("tspan").attr("x", x + colW/2).attr("dy", i ? `${CAT_LH}px` : null).text(ln));
+    });
+
+    /* majority line, dashed, drawn over the columns so it reads as a threshold */
+    if (need != null && CONFIG.thresholdLabel)
+      g.append("line").attr("class","refline").attr("x1",0).attr("x2",pw).attr("y1",y(need)).attr("y2",y(need));
+
+    /* hover: one target per column */
+    COLS.filter(col => col.ci === ci).forEach(col => {
+      const x = colX(col.ki), pad = Math.min(14, (pw/2 - colW)/2);
+      g.append("rect").attr("class","hit").attr("fill","none").style("pointer-events","all")
+        .attr("x", x - pad).attr("width", colW + 2*pad).attr("y", 0).attr("height", CONFIG.plotH)
+        .on("mousemove touchmove", function(ev){
+          g.selectAll(".hoverband").remove();
+          g.insert("rect", ":first-child").attr("class","hoverband")
+            .attr("x", x - pad).attr("width", colW + 2*pad).attr("y", 0).attr("height", CONFIG.plotH);
+          const rows = col.segs.slice().reverse().map(s =>
+            `<tr><td><span class="sw" style="background:${COLOR[s.p]}"></span>${s.p}</td><td class="v">${s.v}</td></tr>`).join("");
+          tip.attr("hidden", null).html(`<h4>${c.name}: ${col.k.label}</h4><table>${rows}` +
+            `<tr class="tot"><td>${CONFIG.totalLabel}</td><td class="v">${totalText(col)}</td></tr>` + thresholdRows(col).map(([a,b]) =>
+            `<tr><td>${a}</td><td class="v">${b}</td></tr>`).join("") + `</table>`);
+          const [mx, my] = d3.pointer(ev, svg.node());
+          const tw = tip.node().offsetWidth, th = tip.node().offsetHeight;
+          tip.style("left", Math.min(W - tw - 4, Math.max(4, mx + 16)) + "px")
+             .style("top",  Math.min(H - th - 4, Math.max(4, my - th/2)) + "px");
+        })
+        .on("mouseleave touchend", () => { g.selectAll(".hoverband").remove(); tip.attr("hidden",""); });
+    });
+  });
+
+  render._H = H;
+  reportHeight();
+}
+
+function totalText(col){ return CONFIG.showSize && col.c.size ? `${col.total} of ${col.c.size}` : String(col.total); }
+function thresholdRows(col){
+  if (col.need == null || !CONFIG.thresholdLabel) return [];
+  const m = col.total - col.need;
+  return [[CONFIG.thresholdLabel, col.need]].concat(CONFIG.marginLabel ? [[CONFIG.marginLabel, m >= 0 ? "+" + m : String(m)]] : []);
+}
+function buildTable(){
+  const thr = CONFIG.thresholdLabel ? [CONFIG.thresholdLabel].concat(CONFIG.marginLabel ? [CONFIG.marginLabel] : []) : [];
+  const head = `<tr><th>${CONFIG.panelTitle}</th><th>${CONFIG.columnTitle}</th>${DATA.series.map(p=>`<th>${p}</th>`).join("")}` +
+               `<th>${CONFIG.totalLabel}</th>${thr.map(t=>`<th>${t}</th>`).join("")}</tr>`;
+  const body = COLS.map(col =>
+    `<tr><td>${col.c.name}</td><td style="text-align:left">${col.k.label}</td>` +
+    DATA.series.map(p => `<td>${col.k.members.includes(p) && col.c.values[p] != null ? col.c.values[p] : "—"}</td>`).join("") +
+    `<td>${totalText(col)}</td>${thresholdRows(col).map(([,v]) => `<td>${v}</td>`).join("")}</tr>`).join("");
+  document.getElementById("tableview").innerHTML =
+    `<table><caption class="sr-only">${CONFIG.title}</caption><thead>${head}</thead><tbody>${body}</tbody></table>`;
+}
+
+const btn = document.getElementById("toggle"),
+      tv  = document.getElementById("tableview"),
+      plot = document.querySelector(".wrap");
+/* The table takes the chart's place rather than stacking below it. Inside a
+   fixed-height iframe there is no room to grow, so a stacked table is simply
+   clipped — swapping keeps everything visible at one iframe height. */
+btn.addEventListener("click", () => {
+  const showTable = tv.hasAttribute("hidden");
+  /* Height-neutral swap: the table takes exactly the plot's box, whether the
+     rows overflow it (scroll) or fall short of it (whitespace). A table that
+     is shorter than the chart would otherwise shrink the whole figure, and
+     the iframe is a fixed box — the gap shows up as a hole in the article. */
+  const boxH = (render._H || CONFIG.height) + "px";
+  tv.style.maxHeight = boxH;
+  tv.style.height    = boxH;
+  if (showTable) { tv.removeAttribute("hidden"); plot.setAttribute("hidden",""); }
+  else           { tv.setAttribute("hidden","");  plot.removeAttribute("hidden"); render(); }
+  btn.textContent = showTable ? "Show chart" : "Show data";
+  btn.setAttribute("aria-expanded", String(showTable));
+  reportHeight();
+});
+
+/* ============================================================
+   PNG export — redraws the chart onto a canvas at 2x.
+
+   The chart is not rasterised via an SVG data URL, because an SVG
+   loaded that way renders in an isolated context with no access to
+   the page's webfonts, so every label would silently fall back to a
+   system face. Redrawing through the Canvas 2D API uses the fonts
+   already loaded here, so the PNG matches what is on screen.
+   ============================================================ */
+function wrapLines(ctx, text, maxW){
+  const words = String(text).split(/\s+/), lines = [];
+  let line = "";
+  for (const w of words) {
+    const t = line ? line + " " + w : w;
+    if (line && ctx.measureText(t).width > maxW) { lines.push(line); line = w; }
+    else line = t;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function paintSvgNode(ctx, el){
+  const cs = getComputedStyle(el);
+  if (cs.display === "none" || cs.visibility === "hidden") return;
+  ctx.save();
+  const op = parseFloat(cs.opacity);
+  if (!isNaN(op) && op < 1) ctx.globalAlpha *= op;
+
+  /* translate then rotate, in the order SVG applies them */
+  const tf = el.getAttribute && el.getAttribute("transform");
+  if (tf) {
+    const mt = /translate\(\s*([-\d.]+)(?:[\s,]+([-\d.]+))?/.exec(tf);
+    if (mt) ctx.translate(+mt[1], +(mt[2] || 0));
+    const mr = /rotate\(\s*([-\d.]+)(?:[\s,]+([-\d.]+)[\s,]+([-\d.]+))?\s*\)/.exec(tf);
+    if (mr) {
+      const a = +mr[1] * Math.PI / 180;
+      if (mr[2] != null) { ctx.translate(+mr[2], +mr[3]); ctx.rotate(a); ctx.translate(-mr[2], -mr[3]); }
+      else ctx.rotate(a);
+    }
+  }
+
+  const tag = (el.tagName || "").toLowerCase();
+  const num = (a, d = 0) => { const v = el.getAttribute(a); return v == null ? d : parseFloat(v); };
+  const dash = (cs.strokeDasharray && cs.strokeDasharray !== "none")
+      ? cs.strokeDasharray.split(/[ ,]+/).map(parseFloat).filter(n => !isNaN(n)) : [];
+  const sw = parseFloat(cs.strokeWidth) || 1;
+  const hasStroke = cs.stroke && cs.stroke !== "none";
+  const hasFill = cs.fill && cs.fill !== "none" && cs.fill !== "rgba(0, 0, 0, 0)";
+
+  if (tag === "rect") {
+    if (hasFill) { ctx.fillStyle = cs.fill; ctx.fillRect(num("x"), num("y"), num("width"), num("height")); }
+  } else if (tag === "line") {
+    if (hasStroke) {
+      ctx.strokeStyle = cs.stroke; ctx.lineWidth = sw; ctx.setLineDash(dash);
+      ctx.beginPath(); ctx.moveTo(num("x1"), num("y1")); ctx.lineTo(num("x2"), num("y2")); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  } else if (tag === "path") {
+    const d = el.getAttribute("d");
+    if (d) {
+      const path = new Path2D(d);
+      if (hasFill) { ctx.fillStyle = cs.fill; ctx.fill(path); }
+      if (hasStroke) {
+        ctx.strokeStyle = cs.stroke; ctx.lineWidth = sw; ctx.setLineDash(dash);
+        ctx.lineJoin = cs.strokeLinejoin || "round"; ctx.lineCap = cs.strokeLinecap || "butt";
+        ctx.stroke(path);
+        ctx.setLineDash([]);
+      }
+    }
+  } else if (tag === "circle") {
+    ctx.beginPath(); ctx.arc(num("cx"), num("cy"), num("r"), 0, Math.PI * 2);
+    if (hasFill) { ctx.fillStyle = cs.fill; ctx.fill(); }
+    if (hasStroke) { ctx.strokeStyle = cs.stroke; ctx.lineWidth = sw; ctx.stroke(); }
+  } else if (tag === "text") {
+    const fs = parseFloat(cs.fontSize) || 12;
+    ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${fs}px ${cs.fontFamily}`;
+    ctx.fillStyle = cs.fill;
+    ctx.textAlign = ({ start: "left", middle: "center", end: "right" })[cs.textAnchor] || "left";
+    const dyAttr = el.getAttribute("dy");
+    const dy = dyAttr ? (/em$/.test(dyAttr) ? parseFloat(dyAttr) * fs : parseFloat(dyAttr)) : 0;
+    const dxAttr = el.getAttribute("dx");
+    const dx = dxAttr ? (/em$/.test(dxAttr) ? parseFloat(dxAttr) * fs : parseFloat(dxAttr)) : 0;
+    /* Wrapped category labels are tspans, each carrying its own dy. Drawing
+       el.textContent would run every line together on one baseline. */
+    const spans = el.querySelectorAll(":scope > tspan");
+    if (spans.length){
+      let ty = num("y") + dy;
+      spans.forEach(ts => {
+        const tdy = ts.getAttribute("dy");
+        if (tdy) ty += /em$/.test(tdy) ? parseFloat(tdy) * fs : parseFloat(tdy);
+        const tx = ts.getAttribute("x") != null ? parseFloat(ts.getAttribute("x")) : num("x");
+        ctx.fillText(ts.textContent, tx + dx, ty);
+      });
+    } else {
+      /* a <title> child is a tooltip, not drawn text */
+      ctx.fillText(Array.from(el.childNodes).filter(n => n.nodeType === 3).map(n => n.nodeValue).join(""),
+                   num("x") + dx, num("y") + dy);
+    }
+    ctx.textAlign = "left";
+  }
+
+  for (const child of el.children){
+    const t = (child.tagName||"").toLowerCase();
+    if (t !== "title" && t !== "tspan") paintSvgNode(ctx, child);   /* both handled above */
+  }
+  ctx.restore();
+}
+
+async function exportPNG(){
+  /* the table view hides the chart — switch back before drawing */
+  if (plot.hasAttribute("hidden")) btn.click();
+  await document.fonts.ready;
+
+  const SCALE = 2, PAD = 16;
+  const svgEl = document.querySelector("svg");
+  const vb = svgEl.viewBox.baseVal;
+  const CW = vb.width || svgEl.clientWidth, SH = vb.height || svgEl.clientHeight;
+
+  const titleEl = document.querySelector(".afi-title"),
+        subEl   = document.querySelector(".afi-subtitle"),
+        srcEl   = document.querySelector(".afi-source");
+  const tcs = getComputedStyle(titleEl), scs = getComputedStyle(subEl), rcs = getComputedStyle(srcEl);
+  const tf = parseFloat(tcs.fontSize), sf = parseFloat(scs.fontSize), rf = parseFloat(rcs.fontSize);
+  const tLh = tf * 1.25, sLh = sf * 1.45, rLh = rf * 1.45;
+
+  const probe = document.createElement("canvas").getContext("2d");
+  probe.font = `${tcs.fontWeight} ${tf}px ${tcs.fontFamily}`;
+  const tLines = wrapLines(probe, titleEl.textContent, CW);
+  probe.font = `${scs.fontWeight} ${sf}px ${scs.fontFamily}`;
+  const subMax = Math.min(CW, 64 * probe.measureText("0").width);
+  const sLines = subEl.textContent.trim() ? wrapLines(probe, subEl.textContent, subMax) : [];
+  probe.font = `${rcs.fontWeight} ${rf}px ${rcs.fontFamily}`;
+  const rLines = wrapLines(probe, srcEl.textContent, CW);
+
+  const titleH = tLines.length * tLh, subH = sLines.length * sLh, srcH = rLines.length * rLh;
+  const totalH = PAD + titleH + 5 + subH + 14 + SH + 14 + srcH + PAD;
+
+  const c = document.createElement("canvas");
+  c.width = Math.round(CW * SCALE); c.height = Math.round(totalH * SCALE);
+  const ctx = c.getContext("2d");
+  ctx.scale(SCALE, SCALE);
+  ctx.fillStyle = SURFACE; ctx.fillRect(0, 0, CW, totalH);
+  ctx.textBaseline = "alphabetic";
+
+  let y = PAD;
+  ctx.font = `${tcs.fontWeight} ${tf}px ${tcs.fontFamily}`; ctx.fillStyle = tcs.color;
+  tLines.forEach(l => { y += tLh; ctx.fillText(l, 0, y - tLh * 0.25); });
+  y += 5;
+  ctx.font = `${scs.fontWeight} ${sf}px ${scs.fontFamily}`; ctx.fillStyle = scs.color;
+  sLines.forEach(l => { y += sLh; ctx.fillText(l, 0, y - sLh * 0.28); });
+  y += 14;
+
+  ctx.save(); ctx.translate(0, y); paintSvgNode(ctx, svgEl); ctx.restore();
+  y += SH + 14;
+
+  ctx.strokeStyle = PANEL; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, y - 8); ctx.lineTo(CW, y - 8); ctx.stroke();
+  ctx.font = `${rcs.fontWeight} ${rf}px ${rcs.fontFamily}`; ctx.fillStyle = rcs.color;
+  rLines.forEach(l => { y += rLh; ctx.fillText(l, 0, y - rLh * 0.3); });
+
+  const slug = (CONFIG.title || "afi-chart").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+  await new Promise(res => c.toBlob(blob => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = slug + ".png";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    res();
+  }, "image/png"));
+  return { width: c.width, height: c.height };
+}
+
+document.getElementById("download").addEventListener("click", () => { exportPNG(); });
+
+/* ---- tell the parent page how tall we are (works if the CMS ever adds a resizer) ---- */
+function reportHeight(){
+  const h = document.querySelector(".afi").getBoundingClientRect().height + 8;
+  if (window.parent !== window) window.parent.postMessage({afiChartHeight: Math.ceil(h)}, "*");
+}
+
+/* The toggle is sized to its longer label. Otherwise "Show chart" is wider
+   than "Show data", the source line beside it wraps once more at narrow
+   widths, and the figure grows by a line inside the fixed iframe. */
+function pinToggleWidth(){
+  const t = document.getElementById("toggle"), label = t.textContent;
+  t.style.minWidth = "";
+  t.textContent = "Show chart"; const a = t.offsetWidth;
+  t.textContent = "Show data";  const b = t.offsetWidth;
+  t.textContent = label; t.style.minWidth = Math.ceil(Math.max(a, b)) + "px";
+}
+pinToggleWidth();
+document.fonts.ready.then(() => { pinToggleWidth(); render(); });
+
+buildTable();
+render();
+/* Re-render on width change only. Observing .wrap and re-rendering on any
+   size change would loop, because render() sets the svg height, which
+   resizes .wrap, which fires the observer again. */
+let lastW = W;
+new ResizeObserver(entries => {
+  const w = Math.round(entries[0].contentRect.width);
+  if (w && w !== lastW) { lastW = w; render(); }
+}).observe(document.querySelector(".afi"));
+</script>
+</body>
+</html>
