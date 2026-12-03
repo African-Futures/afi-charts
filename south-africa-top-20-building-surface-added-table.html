@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building surface added by municipality: top 20, 2015–2020</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600&display=swap">
+<style>
+/* AFI interactive table — same tokens and shell as the chart templates. */
+:root{
+  --ink:#172859; --label:#58585a; --muted:#7d8899; --grid:#d1d2d4; --panel:#eff0f1; --surface:#ffffff;
+  --display:"Open Sans",system-ui,-apple-system,sans-serif;
+  --body:"Open Sans",system-ui,-apple-system,sans-serif;
+  --c-A:#892e88; --c-B4:#e67500; --c-B1:#004ea2; --c-B2:#389d63;   /* ramp slots 1–4, as in the bar chart */
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--surface)}
+body{font-family:var(--body);color:var(--ink);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+.afi{padding:16px 0 12px}
+.afi-title{font-family:var(--display);font-size:22px;font-weight:400;line-height:1.25;margin:0 0 5px;text-wrap:balance}
+.afi-subtitle{font-size:14px;line-height:1.45;color:var(--label);margin:0 0 14px;max-width:64ch}
+
+/* controls */
+.controls{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:0 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:inherit;font-size:12px;color:var(--label);background:none;border:1px solid var(--grid);border-radius:999px;
+  padding:4px 11px 4px 9px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.chip:hover{border-color:var(--label);color:var(--ink)}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.chip .sw{width:9px;height:9px;border-radius:2px;flex:none}
+.chip[aria-pressed="true"] .sw{outline:1.5px solid var(--surface)}
+button:focus-visible{outline:2px solid #004ea2;outline-offset:2px}
+
+/* table box: fixed height so filtering never shrinks the figure inside the iframe */
+.box{overflow:auto;border-top:1px solid var(--grid);position:relative}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:7px 10px;text-align:left;vertical-align:middle}
+thead th{position:sticky;top:0;z-index:1;background:var(--surface);border-bottom:1px solid var(--grid);
+  font-weight:600;font-size:12px;color:var(--label);white-space:nowrap;padding:0}
+thead th button{font:inherit;font-weight:600;color:inherit;background:none;border:0;cursor:pointer;
+  width:100%;padding:8px 10px;display:flex;align-items:center;gap:5px;text-align:inherit}
+thead th button:hover{color:var(--ink)}
+thead th.num button{justify-content:flex-end}
+.arr{font-size:9px;color:var(--muted);width:9px;flex:none}
+th[aria-sort="ascending"] .arr,th[aria-sort="descending"] .arr{color:var(--ink)}
+th[aria-sort="ascending"],th[aria-sort="descending"]{color:var(--ink)}
+tbody tr:nth-child(even){background:var(--panel)}
+tbody tr:hover{background:#e4e7ee}
+td.num{text-align:right;white-space:nowrap}
+td.rank{color:var(--muted);width:44px}
+.name{font-weight:500}
+.code{color:var(--muted);font-weight:400;font-size:11.5px;margin-left:4px;white-space:nowrap}
+.typ{color:var(--label);font-size:12.5px}
+.typ-inline{display:none;color:var(--muted);font-size:11.5px;font-weight:400;margin-top:1px}
+.t-short,.l-short{display:none;white-space:nowrap}
+.cat{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.cat .sw{width:9px;height:9px;border-radius:2px}
+.ha{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.ha .bar{height:10px;border-radius:2px;flex:none;min-width:2px}
+.ha .v{min-width:3.2em;text-align:right;font-weight:500}
+.empty{padding:28px 10px;color:var(--muted);text-align:center}
+.ghost{position:absolute;visibility:hidden;left:0;top:0;width:100%;pointer-events:none}
+
+.afi-foot{margin-top:12px;padding-top:10px;border-top:1px solid var(--panel)}
+.afi-source{font-size:11.5px;color:var(--muted);line-height:1.45}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+.dot{display:none;width:8px;height:8px;border-radius:2px;margin-right:6px;flex:none}
+@media (max-width:1100px){
+  th.col-typ,td.col-typ{display:none}
+  .typ-inline{display:block}
+  .ha .bar{display:none}
+  th,td{padding:7px 7px}
+  thead th button{white-space:normal;line-height:1.25;padding:8px 7px;align-items:flex-end}
+  thead th{white-space:normal}
+}
+@media (max-width:560px){
+  .afi{padding:14px 14px 12px}
+  .afi-title{font-size:19px}
+  th.col-cat,td.col-cat,th.col-share,td.col-share{display:none}
+  .dot{display:inline-block}
+  td.rank{width:26px}
+  .code{display:none}
+  .l-full,.t-full{display:none}
+  .l-short,.t-short{display:inline}
+  td.rank{padding-left:4px;padding-right:2px}
+  thead th:first-child button{padding-left:4px;padding-right:2px}
+  th,td{padding-top:6px;padding-bottom:6px}
+  .typ-inline{font-size:11px}
+  .name{line-height:1.3}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="afi">
+  <h1 class="afi-title" id="title">Top 20 municipalities by building surface added in South Africa: 2015–2020</h1>
+  <p class="afi-subtitle" id="subtitle">Hectares of building footprint added (a proxy for development, not urbanisation). Sort any column or filter by National Treasury support category.</p>
+  <div class="controls">
+    <div class="chips" id="chips" role="group" aria-label="Filter by National Treasury support category"></div>
+  </div>
+  <div class="box" id="box">
+    <table id="tbl" aria-describedby="status">
+      <caption class="sr-only">Top 20 municipalities by building surface added in South Africa, 2015 to 2020</caption>
+      <thead><tr id="head"></tr></thead>
+      <tbody id="body"></tbody>
+    </table>
+  </div>
+  <div class="sr-only" id="status" role="status" aria-live="polite"></div>
+  <div class="afi-foot"><div class="afi-source" id="source"></div></div>
+</div>
+
+<script>
+const CONFIG = {
+  source: "Spatial Data Services Africa analysis of European Commission Global Human Settlement Layer (GHSL) data, 2015 and 2020; National Treasury municipal support categories. © European Union",
+  defaultSort: {key:"rank", dir:"asc"},
+};
+
+/* rank = national rank by hectares added; as supplied in the author's table */
+const DATA = [
+ {rank:1, name:"City of Tshwane", code:"TSH", typ:"Metropolitan Municipality", cat:"A", ha:2726, share:3.82, pa:1.81},
+ {rank:2, name:"Fetakgomo Tubatse", code:"LIM476", typ:"Intermediate town: Mining", cat:"B4", ha:1589, share:2.23, pa:3.64},
+ {rank:3, name:"City of Cape Town", code:"CPT", typ:"Metropolitan Municipality", cat:"A", ha:1369, share:1.92, pa:1.24},
+ {rank:4, name:"City of Johannesburg", code:"JHB", typ:"Metropolitan Municipality", cat:"A", ha:1340, share:1.88, pa:0.85},
+ {rank:5, name:"King Sabata Dalindyebo", code:"EC157", typ:"Intermediate town: Low GVA with high population density", cat:"B2", ha:1195, share:1.67, pa:4.28},
+ {rank:6, name:"Ekurhuleni", code:"EKU", typ:"Metropolitan Municipality", cat:"A", ha:1194, share:1.67, pa:0.90},
+ {rank:7, name:"Nkandla", code:"KZN286", typ:"Deep rural dispersed settlement", cat:"B4", ha:1048, share:1.47, pa:14.81},
+ {rank:8, name:"eThekwini", code:"ETH", typ:"Metropolitan Municipality", cat:"A", ha:1006, share:1.41, pa:0.75},
+ {rank:9, name:"Polokwane", code:"LIM354", typ:"Intermediate town: Large and semi-diverse", cat:"B1", ha:1005, share:1.41, pa:1.70},
+ {rank:10, name:"Msinga", code:"KZN244", typ:"Deep rural dispersed settlement", cat:"B4", ha:985, share:1.38, pa:9.77},
+ {rank:11, name:"Rustenburg", code:"NW373", typ:"Intermediate town: Mining", cat:"B1", ha:953, share:1.33, pa:2.68},
+ {rank:12, name:"Mbhashe", code:"EC121", typ:"Deep rural dispersed settlement", cat:"B4", ha:929, share:1.30, pa:4.25},
+ {rank:13, name:"uMlalazi", code:"KZN284", typ:"Deep rural dispersed settlement", cat:"B4", ha:896, share:1.25, pa:6.52},
+ {rank:14, name:"Nyandeni", code:"EC155", typ:"Deep rural dispersed settlement", cat:"B4", ha:879, share:1.23, pa:4.41},
+ {rank:15, name:"City of Mbombela", code:"MP326", typ:"Intermediate town: Large and semi-diverse", cat:"B1", ha:864, share:1.21, pa:1.86},
+ {rank:16, name:"Bushbuckridge", code:"MP325", typ:"Intermediate town: Low GVA with high population density", cat:"B4", ha:854, share:1.20, pa:1.72},
+ {rank:17, name:"Nqutu", code:"KZN242", typ:"Deep rural dispersed settlement", cat:"B4", ha:831, share:1.16, pa:9.70},
+ {rank:18, name:"Thulamela", code:"LIM343", typ:"Deep rural dispersed settlement", cat:"B4", ha:815, share:1.14, pa:2.35},
+ {rank:19, name:"Local Municipality of Madibeng", code:"NW372", typ:"Intermediate town: Mining", cat:"B1", ha:808, share:1.13, pa:2.33},
+ {rank:20, name:"Mahikeng", code:"NW383", typ:"Intermediate town: Low GVA with high population density", cat:"B2", ha:792, share:1.11, pa:3.20},
+];
+
+/* categories, in the colour order of the bar chart */
+const CATS = [
+  {id:"A",  label:"A Metropolitan",          color:"#892e88"},
+  {id:"B4", label:"B4 Deep rural dispersed", color:"#e67500"},
+  {id:"B1", label:"B1 Intermediate",         color:"#004ea2"},
+  {id:"B2", label:"B2 Intermediate",         color:"#389d63"},
+];
+const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
+const CAT_ORDER = {A:0, B1:1, B2:2, B4:3};
+
+const COLS = [
+  {key:"rank",  label:"Rank", short:"#",            cls:"rank",    type:"num", first:"asc"},
+  {key:"name",  label:"Municipality",               cls:"",        type:"txt", first:"asc"},
+  {key:"typ",   label:"Typology",                   cls:"col-typ", type:"txt", first:"asc"},
+  {key:"cat",   label:"Category",                   cls:"col-cat", type:"cat", first:"asc"},
+  {key:"ha",    label:"Hectares added", short:"Hectares",             cls:"num",     type:"num", first:"desc"},
+  {key:"share", label:"% of national growth",       cls:"num col-share", type:"num", first:"desc"},
+  {key:"pa",    label:"% change per annum", short:"% p.a.",         cls:"num",     type:"num", first:"desc"},
+];
+
+const state = {sort: {...CONFIG.defaultSort}, cats: new Set()};
+const HA_MAX = Math.max(...DATA.map(d => d.ha));
+/* compact typology for the phone: category letter + the distinguishing words */
+const SHORT_TYP = {
+  "Metropolitan Municipality":"Metropolitan",
+  "Intermediate town: Mining":"Mining",
+  "Intermediate town: Low GVA with high population density":"Low GVA, high density",
+  "Intermediate town: Large and semi-diverse":"Large, semi-diverse",
+  "Deep rural dispersed settlement":"Deep rural",
+};
+const fmtInt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const fmtPct = n => n.toFixed(2) + "%";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+document.getElementById("source").textContent = "Source: " + CONFIG.source;
+
+/* ---- controls ---- */
+const chipsEl = document.getElementById("chips");
+function buildChips(){
+  const all = `<button class="chip" type="button" data-cat="" aria-pressed="${state.cats.size === 0}">All</button>`;
+  chipsEl.innerHTML = all + CATS.map(c =>
+    `<button class="chip" type="button" data-cat="${c.id}" aria-pressed="${state.cats.has(c.id)}">` +
+    `<span class="sw" style="background:${c.color}"></span>${esc(c.label)}</button>`).join("");
+}
+chipsEl.addEventListener("click", e => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  const id = b.dataset.cat;
+  if (!id) state.cats.clear();
+  else if (state.cats.has(id)) state.cats.delete(id);
+  else state.cats.add(id);
+  buildChips(); renderBody();
+  const again = chipsEl.querySelector(`[data-cat="${id}"]`); if (again) again.focus();
+});
+
+/* ---- header ---- */
+const headEl = document.getElementById("head");
+function renderHead(){
+  headEl.innerHTML = COLS.map(c => {
+    const on = state.sort.key === c.key;
+    const aria = on ? (state.sort.dir === "asc" ? "ascending" : "descending") : "none";
+    const arrow = on ? (state.sort.dir === "asc" ? "▲" : "▼") : "";
+    return `<th scope="col" class="${c.cls}" aria-sort="${aria}"><button type="button" data-key="${c.key}" aria-label="${c.label}">` +
+           `<span class="l-full">${c.label}</span><span class="l-short">${c.short || c.label}</span><span class="arr" aria-hidden="true">${arrow}</span></button></th>`;
+  }).join("");
+}
+headEl.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const col = COLS.find(c => c.key === b.dataset.key);
+  state.sort = (state.sort.key === col.key)
+    ? {key: col.key, dir: state.sort.dir === "asc" ? "desc" : "asc"}
+    : {key: col.key, dir: col.first};
+  renderHead(); renderBody();
+  headEl.querySelector(`[data-key="${col.key}"]`).focus();
+});
+
+/* ---- rows ---- */
+function visibleRows(){
+  const col = COLS.find(c => c.key === state.sort.key), sgn = state.sort.dir === "asc" ? 1 : -1;
+  const val = d => col.type === "cat" ? CAT_ORDER[d.cat] : d[col.key];
+  return DATA
+    .filter(d => (!state.cats.size || state.cats.has(d.cat)))
+    .sort((a, b) => {
+      const x = val(a), y = val(b);
+      const r = col.type === "txt" ? String(x).localeCompare(String(y)) : x - y;
+      return (r || a.rank - b.rank) * sgn;   // ties fall back to national rank
+    });
+}
+function rowHtml(d){
+  const c = CAT[d.cat];
+  return `<tr>
+    <td class="rank">${d.rank}</td>
+    <td><span class="dot" style="background:${c.color}"></span><span class="name">${esc(d.name)}</span><span class="code">${esc(d.code)}</span><div class="typ-inline" title="${esc(d.typ)}"><span class="t-full">${esc(d.typ)}</span><span class="t-short">${d.cat} · ${esc(SHORT_TYP[d.typ] || d.typ)}</span></div></td>
+    <td class="col-typ typ">${esc(d.typ)}</td>
+    <td class="col-cat"><span class="cat"><span class="sw" style="background:${c.color}"></span>${d.cat}</span></td>
+    <td class="num"><div class="ha"><span class="bar" style="width:${(d.ha / HA_MAX * 90).toFixed(1)}px;background:var(--ink)"></span><span class="v">${fmtInt(d.ha)}</span></div></td>
+    <td class="num col-share">${fmtPct(d.share)}</td>
+    <td class="num">${fmtPct(d.pa)}</td></tr>`;
+}
+const bodyEl = document.getElementById("body"), statusEl = document.getElementById("status");
+function renderBody(){
+  const rows = visibleRows();
+  bodyEl.innerHTML = rows.length ? rows.map(rowHtml).join("")
+    : `<tr><td class="empty" colspan="${COLS.length}">No municipality matches. Choose another category.</td></tr>`;
+  statusEl.textContent = `${rows.length} of ${DATA.length} municipalities shown`;
+}
+
+/* ---- fixed box -------------------------------------------------------
+   The iframe is a fixed box, so filtering must never shrink the figure and
+   leave a hole in the article. The box takes the height of the full,
+   unfiltered table, measured on a hidden copy, and re-measures on width. */
+const box = document.getElementById("box"), tbl = document.getElementById("tbl");
+function fixBox(){
+  const ghost = document.createElement("div"); ghost.className = "ghost";
+  const t = tbl.cloneNode(false);
+  t.innerHTML = `<thead>${headEl.parentNode.outerHTML.replace(/^<thead>|<\/thead>$/g, "")}</thead>` +
+                `<tbody>${DATA.map(rowHtml).join("")}</tbody>`;
+  ghost.appendChild(t); box.appendChild(ghost);
+  const h = Math.ceil(t.getBoundingClientRect().height);
+  ghost.remove();
+  const cap = window.innerWidth <= 1100 ? 560 : Infinity;   // narrow: scroll inside the box, header stays
+  box.style.height = Math.min(h, cap) + "px";
+  reportHeight();
+}
+function reportHeight(){
+  const h = document.querySelector(".afi").getBoundingClientRect().height + 8;
+  if (window.parent !== window) window.parent.postMessage({afiChartHeight: Math.ceil(h)}, "*");
+}
+
+buildChips(); renderHead(); renderBody(); fixBox();
+let lastW = 0;
+new ResizeObserver(es => {
+  const w = Math.round(es[0].contentRect.width);
+  if (w && w !== lastW) { lastW = w; fixBox(); }
+}).observe(document.querySelector(".afi"));
+</script>
+</body>
+</html>
